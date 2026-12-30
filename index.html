@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boxed In</title>
+<meta name="claude:search" content="A two-player strategy game on a 7 by 7 grid where you trap your rival with blocks. Play online 1v1, against a bot, or with a friend on one screen. Dark neon board, coins, Blitz titles and board themes.">
+<style>
+/* Skins: change these tokens. The shop overrides --t1 and --t2. */
+:root{--bg:#302e2b;--panel:#262522;--raised:#3d3b37;--line:#4a4844;--text:#f4f3f0;--muted:#b5b2ad;
+  --red:#ff4d6a;--blue:#3fa9ff;--violet:#8b5cf6;--gold:#f6c945;--good:#81b64c;--turn:var(--red);
+  --board:#161b26;--t1:#283145;--t2:#283145;--wall:linear-gradient(145deg,#4a5061,#090b10 45%);--wall-edge:#69728a;
+  --brand:linear-gradient(100deg,#e8385a,var(--violet),#2b8ee6);--size:min(92vw,calc(100vh - 275px),540px);color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.4 system-ui,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;overflow-x:hidden}
+body.blue{--turn:var(--blue)}
+h1{font-size:28px;font-weight:900}
+ul{list-style:none}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid transparent;border-radius:9px;padding:6px 13px;font-weight:600}
+button{cursor:pointer;transition:transform .1s,box-shadow .2s}
+button:not(.cell):active:not(:disabled){transform:scale(.93)}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{border-color:var(--turn);box-shadow:0 0 10px var(--turn)}
+:focus-visible{outline:3px solid #fff;outline-offset:1px}
+input{background:#1b1a18;border-color:var(--line);text-align:center}
+kbd{font:inherit;font-size:12px;color:var(--muted);margin-left:5px}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;width:max(var(--size),320px);max-width:100%}
+.hud{justify-content:space-between;flex-wrap:nowrap}
+.count{background:var(--panel);border-radius:8px;padding:5px 12px;border-bottom:3px solid var(--c);white-space:nowrap}
+.count b{font-size:20px;color:var(--c)}
+.count small{display:block;font-size:12px;color:var(--muted)}
+.count.danger{animation:panic .4s infinite alternate}
+.clock{display:block;font:700 22px ui-monospace,monospace;text-align:center}
+.clock.low{color:var(--red)}
+#turn{background:var(--turn);color:#10131b;font-weight:700;border-radius:99px;padding:5px 16px;text-align:center}
+#board{position:relative;width:var(--size);height:var(--size);min-width:280px;min-height:280px;background:var(--board);padding:6px;border-radius:18px;box-shadow:0 0 0 2px var(--turn),0 0 34px color-mix(in srgb,var(--turn) 55%,transparent)}
+#tiles,#rgrid{display:grid;grid-template:repeat(7,1fr)/repeat(7,1fr);width:100%;height:100%}
+.cell{position:relative;background:none;border:0;padding:0;border-radius:0;cursor:default}
+.cell::before{content:"";position:absolute;inset:3px;border-radius:22%;background:var(--t1);border:1px solid #ffffff1f}
+.cell:nth-child(even)::before{background:var(--t2)}
+.cell.valid{cursor:pointer}
+.cell.valid::before{border:2px solid var(--turn);animation:pulse 1.2s ease-in-out infinite alternate}
+.cell.valid::after{content:"";position:absolute;inset:36%;border-radius:50%;background:var(--turn);animation:breathe .8s infinite alternate}
+.cell.valid:hover::before{background:#46536f}
+.cell.wall::before{background:var(--wall);border:2px solid var(--wall-edge)}
+.cell.pop::before{animation:pop .3s cubic-bezier(.3,1.8,.5,1)}
+.cell.can{cursor:crosshair}
+.cell.can:hover::before,.cell.can:focus-visible::before{background:#090b10b0;border:2px dashed var(--turn)}
+.cell.hint::before{background:var(--gold);animation:pulse .4s infinite alternate}
+.piece{position:absolute;top:0;left:0;width:calc(100%/7);height:calc(100%/7);pointer-events:none;transition:transform .28s cubic-bezier(.4,0,.2,1)}
+#board .piece{top:6px;left:6px;width:calc((100% - 12px)/7);height:calc((100% - 12px)/7)}
+.piece::after{content:"";position:absolute;inset:17%;border-radius:50%;background:var(--core,radial-gradient(circle at 35% 30%,#fff9,var(--c) 45%));box-shadow:0 0 18px 3px var(--c);animation:breathe 1.4s ease-in-out infinite alternate}
+.piece.danger::after{animation:panic .22s infinite alternate}
+#msg{color:var(--muted);text-align:center;min-height:21px;width:var(--size);min-width:280px}
+#versus{font-weight:700;text-align:center}
+#log{position:fixed;right:16px;top:50%;translate:0 -50%;width:150px;max-height:60vh;overflow:auto;background:var(--panel);border-radius:8px;padding:8px 8px 8px 38px}
+#log:empty{display:none}
+#over,#signup{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0a0d1499}
+#signup{z-index:6;background:#000c}
+.modal{background:var(--panel);border:2px solid var(--c,var(--violet));box-shadow:0 20px 60px #000a;border-radius:8px;padding:26px 40px;text-align:center;animation:pop .35s}
+.modal h2{font-size:38px;color:var(--c)}
+.modal p{margin:6px 0 16px}
+#reward{color:#ffd84d;font-weight:700}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.star{position:fixed;z-index:4;pointer-events:none;width:40px;height:40px;margin:-42px 0 0 4px;border-radius:50%;background:#14b8a6;color:#ffd84d;border:3px solid #fff;font-size:26px;line-height:32px;text-align:center;animation:star 1.4s forwards}
+/* Menu */
+#menu{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex}
+nav{width:170px;background:var(--panel);display:flex;flex-direction:column;gap:4px;padding:14px 8px;flex:none}
+nav button{background:none;text-align:left;font-size:17px;padding:11px}
+nav button:hover,nav button[aria-current=page]{background:var(--raised)}
+nav button[aria-current=page]{box-shadow:inset 4px 0 0 var(--violet)}
+.logo{font-size:23px;font-weight:900;margin:0 4px 14px;white-space:nowrap}
+.logo i{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--red);border:3px solid #fff;margin-right:6px}
+.logo,.panel h2{background:var(--brand);-webkit-background-clip:text;background-clip:text;color:transparent}
+main{flex:1;overflow:auto;padding:24px}
+main section{max-width:560px;margin:auto;display:flex;flex-direction:column;gap:16px;align-items:center}
+.panel{background:var(--panel);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px;width:100%;text-align:center}
+#me progress{width:100%}
+#online{display:flex;flex-direction:column;gap:12px}
+.big{width:100%;font-size:20px;font-weight:700;padding:11px;background:var(--brand);box-shadow:0 5px 0 #4b2f86;text-shadow:0 1px 2px #0008}
+.big.alt{background:#55524d;box-shadow:0 5px 0 #33312e}
+.big:hover{filter:brightness(1.12)}
+.big small{display:block;font-size:12px}
+.cards{display:flex;gap:12px;width:100%;flex-wrap:wrap}
+.card{flex:1;min-width:160px;background:var(--panel);border-top:4px solid var(--c);padding:10px}
+.card b,.card small{display:block}
+.match{display:grid;grid-template-columns:48px 1fr auto 70px;gap:8px;width:100%;text-align:left;background:none;font-weight:400}
+.match:hover{background:var(--raised)}
+.won{color:#81d65c;font-weight:700}
+.lost{color:var(--red);font-weight:700}
+#coaches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#coaches button{padding:8px;background:none;border:2px solid var(--line)}
+#coaches button[aria-pressed=true]{border-color:var(--good);background:#81b64c33}
+#coaches svg{width:100%;max-width:100px}
+#coaches b{display:block}
+#pitch{min-height:42px;font-weight:600;color:#ffd84d}
+/* Puzzles, shop and review extras */
+#shop{display:flex;flex-direction:column;gap:12px;width:100%}
+.item{flex:1;min-width:130px;display:flex;flex-direction:column;gap:5px}
+#sample.mini{width:180px;height:60px;min-width:180px;aspect-ratio:auto;display:flex;justify-content:space-around;align-items:center}
+#sample i{width:44px;height:44px;border-radius:22%;background:var(--wall)}
+#sample i.p{border-radius:50%;background:var(--core)}
+#graph{display:flex;align-items:flex-end;gap:3px;min-height:46px}
+#graph button{width:9px;padding:0;border-radius:2px;background:var(--good)}
+#graph button.bad{background:var(--red)}
+/* Coach and replay */
+#coach,#rcoach{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:12px;padding:8px 12px}
+#coach{width:var(--size);min-width:280px}
+#rcoach{width:100%;min-height:92px}
+#face,#rface{width:64px;flex:none}
+#face svg,#rface svg{display:block;width:100%}
+#say{margin:2px 0 6px}
+#summary{font-size:13px;color:var(--muted);text-align:center}
+.mini{position:relative;width:min(100%,360px,calc(100vh - 380px));min-width:250px;aspect-ratio:1;flex:none;background:var(--board);border-radius:10px}
+#rgrid i{margin:3px;border-radius:22%;background:var(--t1)}
+#rgrid i.w{background:var(--wall);border:2px solid var(--wall-edge)}
+#rgrid i.tip{background:var(--gold)}
+#controls{display:flex;gap:6px}
+#rmoves{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;max-height:110px;overflow:auto}
+@keyframes pulse{from{box-shadow:0 0 2px var(--turn);opacity:.55}to{box-shadow:0 0 12px var(--turn);opacity:1}}
+@keyframes pop{from{transform:scale(.2)}to{transform:scale(1)}}
+@keyframes breathe{to{transform:scale(1.08)}}
+@keyframes panic{to{transform:scale(.82);filter:brightness(1.8)}}
+@keyframes star{0%{transform:scale(0) rotate(-180deg)}25%{transform:scale(1.35) rotate(12deg)}40%,80%{transform:scale(1)}100%{transform:translateY(-22px);opacity:0}}
+@media(min-width:1100px){#coach{position:fixed;left:16px;top:50%;translate:0 -50%;width:210px;min-width:0;flex-direction:column;text-align:center}#face{width:130px}}
+@media(max-width:900px){#log{display:none}}
+@media(max-width:600px){nav{width:92px}.logo{font-size:13px}nav button{font-size:13px}main{padding:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.overlay{position:fixed;inset:0;z-index:6;background:#000c;display:flex;align-items:center;justify-content:center}
+body[data-core=ring] .piece::after,body[data-core=ring] #sample i.p{background:radial-gradient(circle,#0000 35%,var(--c) 40%)}
+body[data-core=target] .piece::after,body[data-core=target] #sample i.p{background:repeating-radial-gradient(circle,#fff 0 3px,var(--c) 3px 8px)}
+#sample.mini{position:sticky;top:0;z-index:2;width:260px;box-shadow:0 8px 20px #000a;flex:none}
+#sample i{background:var(--t1);border:1px solid #ffffff1f}
+#sample i:nth-child(even){background:var(--t2)}
+#sample i.wallx{background:var(--wall);border:2px solid var(--wall-edge)}
+#sample i.p{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff9,var(--c) 45%);box-shadow:0 0 14px 2px var(--c)}
+#coaches{grid-template-columns:repeat(3,minmax(0,1fr))}
+main section>*{flex-shrink:0}
+@media(max-width:600px){.logo{font-size:12px;margin-left:0}.logo i{width:10px;height:10px;border-width:2px;margin-right:3px}#coaches button{padding:4px;font-size:12px}}
+/* Tutorial: only the card, the two actions and the board */
+body.tutorial{--size:min(92vw,calc(100vh - 320px),500px);gap:14px}
+body.tutorial h1,body.tutorial .row:has(#home),body.tutorial .hud,body.tutorial #msg,body.tutorial #log{display:none}
+#tcard{order:-1;width:max(var(--size),300px);max-width:100%;background:var(--panel);border-radius:14px;padding:14px 18px;text-align:center}
+#tdots{display:flex;gap:6px;margin-bottom:8px}
+#tdots i{flex:1;height:6px;border-radius:3px;background:var(--raised)}
+#tdots i.done{background:var(--good)}
+#tdots i.now{background:var(--violet)}
+#tstep{color:var(--muted)}
+#ttitle{font-size:24px}
+#ttext{min-height:42px}
+#tfeed{min-height:21px;margin:4px 0;font-weight:700;color:var(--gold)}
+button.nudge{animation:nudge .6s infinite alternate}
+@keyframes nudge{to{box-shadow:0 0 0 5px var(--gold)}}
+</style>
+</head>
+<body>
+<h1>Boxed In</h1>
+<div class="row">
+  <button id="home">Main Menu</button>
+  <button id="resign">Resign</button>
+  <button id="restart">Restart Match<kbd>R</kbd></button>
+  <button id="sound" aria-pressed="true">Sound<kbd>S</kbd></button>
+</div>
+<div class="row hud">
+  <div class="count" style="--c:var(--red)">Red <b id="r"></b> placed<small id="rx"></small><span class="clock" id="rt"></span></div>
+  <div id="turn" aria-live="polite"></div>
+  <div class="count" style="--c:var(--blue)">Blue <b id="b"></b> placed<small id="bx"></small><span class="clock" id="bt"></span></div>
+</div>
+<div class="row">
+  <button id="move">Move<kbd>M</kbd></button>
+  <button id="block">Place Block<kbd>B</kbd></button>
+  <button id="phint" hidden>Hint<kbd>H</kbd></button>
+</div>
+<div id="versus" hidden></div>
+<div id="coach" hidden><div id="face"></div><div><b id="cname"></b><p id="say" aria-live="polite"></p><button id="hint">Hint<kbd>H</kbd></button></div></div>
+<div id="tcard" hidden>
+  <div id="tdots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <small id="tstep"></small><h2 id="ttitle"></h2><p id="ttext"></p>
+  <p id="tfeed" role="status"></p>
+  <button id="tdone"></button>
+</div>
+<div id="board"><div id="tiles"></div><div class="piece" style="--c:var(--red)"></div><div class="piece" style="--c:var(--blue)"></div></div>
+<div id="msg"></div>
+<ol id="log" aria-label="Move list"></ol>
+<div id="menu">
+  <nav>
+    <div class="logo"><i></i>Boxed In</div>
+    <button data-view="play">▶ Play</button>
+    <button data-view="puzzles">✦ Puzzles</button>
+    <button data-view="shop">◆ Shop</button>
+    <button data-view="learn">? Learn</button>
+  </nav>
+  <main>
+    <section id="v-play">
+      <div id="me" class="panel wide"></div>
+      <div class="panel wide">
+        <button class="big" id="matchmake">Matchmake</button>
+        <div id="online" hidden><button class="big" id="duel">1v1</button><small id="mmstatus" role="status"></small></div>
+        <button class="big alt" id="pve">Play the Bot<small id="prize"></small></button>
+        <label>Bot difficulty
+          <select id="level"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
+        </label>
+      </div>
+      <div class="panel wide"><h3>Choose a coach</h3><div id="coaches"></div><p id="pitch" aria-live="polite"></p><button class="big" id="vscoach"></button><small>Your coach helps in bot games and reviews every match. Tap again to turn live help off.</small></div>
+      <div class="panel wide"><h3>Recent matches</h3><ul id="history"></ul><input id="code" placeholder="Paste a match code" aria-label="Match code"><button id="import">Watch shared match</button><small id="codeerror" role="alert"></small></div>
+    </section>
+    <section id="v-replay" hidden>
+      <h2 id="rtitle"></h2>
+      <div id="rcoach"><div id="rface"></div><div><b id="rname"></b><p id="rsay" aria-live="polite"></p></div></div>
+      <p id="summary"></p>
+      <div class="mini"><div id="rgrid"></div><div class="piece" style="--c:var(--red)"></div><div class="piece" style="--c:var(--blue)"></div></div>
+      <div id="controls">
+        <button data-go="first" aria-label="First move">⏮</button><button data-go="prev" aria-label="Previous move">◀</button>
+        <button data-go="play" id="rplay">Play</button>
+        <button data-go="next" aria-label="Next move">▶</button><button data-go="last" aria-label="Last move">⏭</button>
+      </div>
+      <div id="graph" aria-label="Loss per move"></div>
+      <button id="worst" hidden></button>
+      <div id="rmoves"></div>
+      <div><button id="retry">Retry from here</button> <button id="export">Share code</button></div>
+      <input id="shared" readonly hidden aria-label="Share code">
+      <button data-go="back">Back to menu</button>
+    </section>
+    <section id="v-shop">
+      <h2>Shop</h2>
+      <button id="random">Randomize my look</button>
+      <p id="buyer"></p>
+      <div id="sample" class="mini"><i></i><i></i><i class="wallx"></i><i class="p" style="--c:var(--red)"></i><i class="p" style="--c:var(--blue)"></i></div>
+      <div id="shop"></div>
+    </section>
+    <section id="v-puzzles" hidden><h2>Daily trap challenges</h2><p>Three new puzzles every day.</p><div id="puzzles" class="panel"></div></section>
+    <section id="v-learn">
+      <h2>How to play</h2>
+      <div class="panel wide">
+        <p>On your turn, either move one square up, down, left or right, or place a block on any empty square. After placing a block, you must move on your next turn, and Red can’t block on the opening turn.</p>
+        <p>Blocks are unlimited, and the board keeps count of how many each of you has placed. If you start your turn with nowhere to move, you lose.</p>
+        <p><b>Tip:</b> stay near the middle, where you have four exits. Edges give three and corners only two.</p>
+        <p id="ladder"></p>
+        <button id="replaytut">Play the tutorial</button>
+      </div>
+    </section>
+  </main>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="signup" hidden><div class="modal" role="dialog" aria-modal="true" aria-label="Choose a username">
+  <h3>Welcome! Choose a username</h3>
+  <p><input id="username" maxlength="16" placeholder="Username" aria-label="Username"> <button id="join">Start playing</button></p>
+  <small id="nameerror" role="alert"></small>
+</div></div>
+<div id="choose" class="overlay" hidden><div class="modal" role="dialog" aria-modal="true" aria-label="Experience level">
+  <h3>Do you know how to play?</h3>
+  <p><button id="newbie">I’m a beginner</button> <button id="pro">I already know how</button></p>
+</div></div>
+<div id="over" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="winner"><h2 id="winner"></h2><p id="length"></p><p id="reward"></p><button id="review">Game Review</button> <button id="again">Play Again</button> <button id="quit">Main Menu</button></div></div>
+<script>
+const MATCH = {size: 7, start: [3, 45], blocks: 99, clockMs: 5 * 60 * 1000};
+const N = MATCH.size, NAMES = ['Red', 'Blue'];
+const initialState = () => ({pos: [...MATCH.start], walls: Array(N * N).fill(false), left: [MATCH.blocks, MATCH.blocks], cool: [true, false], turn: 0});
+const canBlock = (s, p = s.turn) => s.left[p] > 0 && !s.cool[p];
+const $ = id => document.getElementById(id);
+const pieces = document.querySelectorAll('#board .piece');
+const ADJ = Array.from({length: N * N}, (_, i) => {
+  const r = Math.floor(i / N), c = i % N;
+  return [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]
+    .filter(([y,x]) => y >= 0 && y < N && x >= 0 && x < N)
+    .map(([y,x]) => y * N + x);
+});
+let played = [], state, mode, turns, winner, vsAI = false, timer;
+
+const open = (s, i) => !s.walls[i] && i !== s.pos[0] && i !== s.pos[1];
+const movesFor = (s, p) => ADJ[s.pos[p]].filter(i => open(s, i));
+
+function actions(s) {
+  const list = movesFor(s, s.turn).map(to => ({type: 'move', to}));
+  if (canBlock(s))
+    for (let to = 0; to < N * N; to++) if (open(s, to)) list.push({type: 'block', to});
+  return list;
+}
+
+function apply(s, a) {
+  const n = {pos: [...s.pos], walls: [...s.walls], left: [...s.left], cool: [...s.cool], turn: 1 - s.turn};
+  n.cool[s.turn] = a.type === 'block';
+  if (a.type === 'move') n.pos[s.turn] = a.to;
+  else { n.walls[a.to] = true; n.left[s.turn]--; }
+  return n;
+}
+
+/* ---------- AI: Easy is mostly random, Medium is greedy, Hard looks ahead ---------- */
+function distances(s, p) {
+  const d = Array(N * N).fill(99), queue = [s.pos[p]];
+  d[s.pos[p]] = 0;
+  for (const i of queue)
+    for (const j of ADJ[i])
+      if (d[j] === 99 && open(s, j)) { d[j] = d[i] + 1; queue.push(j); }
+  return d;
+}
+
+// Score from the side to move: exits, reachable space, territory and spare blocks.
+function evaluate(s) {
+  const me = s.turn, foe = 1 - me;
+  const a = distances(s, me), b = distances(s, foe);
+  let space = 0, land = 0;
+  for (let i = 0; i < N * N; i++) {
+    if (a[i] > 0 && a[i] < 99) space++;
+    if (b[i] > 0 && b[i] < 99) space--;
+    if (a[i] < b[i]) land++; else if (b[i] < a[i]) land--;
+  }
+  return 9 * (movesFor(s, me).length - movesFor(s, foe).length) + 2 * space + land ;
+}
+
+function search(s, depth, alpha, beta) {
+  if (!movesFor(s, s.turn).length) return -10000 - depth;
+  if (!depth) return evaluate(s);
+  for (const a of actions(s)) {
+    alpha = Math.max(alpha, -search(apply(s, a), depth - 1, -beta, -alpha));
+    if (alpha >= beta) break;
+  }
+  return alpha;
+}
+
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+function aiAction() {
+  const list = actions(state), level = botLevel();
+  if (level === 'easy') {
+    // Wanders around, and only sometimes drops a block beside Red.
+    const blocks = list.filter(a => a.type === 'block' && ADJ[state.pos[0]].includes(a.to));
+    return blocks.length && Math.random() < .3 ? pick(blocks) : pick(list.filter(a => a.type === 'move'));
+  }
+  const depth = level === 'hard' ? 1 : 0, noise = level === 'hard' ? 1 : 25;
+  let best, bestScore = -Infinity;
+  for (const a of list) {
+    const score = -search(apply(state, a), depth, -Infinity, Infinity) + Math.random() * noise;
+    if (score > bestScore) { bestScore = score; best = a; }
+  }
+  return best;
+}
+
+/* ---------- Effects: synth sound, particles, shake ---------- */
+const COLORS = ['#ff4d6a', '#3fa9ff'];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $('fx'), ctx = canvas.getContext('2d');
+let audio, muted = false, parts = [], rings = [], drawing = false, wins = [0, 0], revealed = false, winTimer;
+
+function tone(from, to, length, type = 'sine', volume = .15, delay = 0) {
+  if (muted) return;
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const t = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(.001, t + length);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + length);
+  } catch (e) { /* sound is optional */ }
+}
+
+const center = i => {
+  const box = $('tiles').getBoundingClientRect(), size = box.width / N;
+  return [box.left + (i % N + .5) * size, box.top + (Math.floor(i / N) + .5) * size];
+};
+
+function burst(x, y, color, count, speed) {
+  if (calm) return;
+  for (let k = 0; k < count; k++) {
+    const angle = Math.random() * 7, v = speed * (.3 + Math.random());
+    parts.push({x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, life: 1, size: 3 + Math.random() * 5, color});
+  }
+  rings.push({x, y, r: 8, life: 1, color});
+  if (!drawing) { drawing = true; requestAnimationFrame(draw); }
+}
+
+function draw() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  ctx.globalCompositeOperation = 'lighter';
+  parts = parts.filter(p => (p.life -= .022) > 0);
+  rings = rings.filter(r => (r.life -= .045) > 0);
+  for (const p of parts) {
+    p.x += p.vx; p.y += p.vy; p.vx *= .95; p.vy = p.vy * .95 + .18;
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size * p.life, p.size * p.life);
+  }
+  for (const r of rings) {
+    r.r += 5;
+    ctx.globalAlpha = r.life;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 5 * r.life;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r, 0, 7);
+    ctx.stroke();
+  }
+  drawing = parts.length + rings.length > 0;
+  if (drawing) requestAnimationFrame(draw);
+}
+
+function shake(power) {
+  if (calm) return;
+  $('board').animate([0, 1, -1, .7, -.5, 0].map(k => ({translate: `${k * power}px ${-k * power / 2}px`})), 320);
+}
+
+function effects(a, player) {
+  const [x, y] = center(a.to);
+  if (a.type === 'move') {
+    tone(260, 620, .14, 'triangle');
+    burst(...center(a.from), look('trail') || COLORS[player], 16, 4);
+    if (!calm) pieces[player].animate([{scale: '1'}, {scale: '1.3 .75'}, {scale: '.9 1.12'}, {scale: '1'}], 340);
+  } else {
+    tone(170, 38, .28, 'sine', .4);
+    tone(900, 120, .06, 'square', .08);
+    burst(x, y, '#c7cfe6', 22, 6);
+    shake(7);
+  }
+}
+
+/* ---------- Profiles, rewards and titles ---------- */
+const SAVE = 'boxed-in-profiles';
+const TITLES = [[0, 'Newcomer'], [100, 'Noob'], [250, 'Trapper'], [500, 'Strategist'], [750, 'Master'], [1000, 'Legend'], [2500, 'Mythic']];
+const BOT_PRIZE = {easy: 5, medium: 10, hard: 20};
+let profiles = [{coins: 0, blitz: 0}, {coins: 0, blitz: 0}];
+try {
+  const saved = JSON.parse(localStorage.getItem(SAVE));
+  if (saved) profiles = saved;
+} catch (e) { /* no saved progress available */ }
+
+const THEMES = {forest: ['Classic Dark', 0, '#283145', '#283145'], walnut: ['Ember', 100, '#3d2a2c', '#332225'],
+  ice: ['Deep Sea', 150, '#173a4a', '#12303f'], grape: ['Ultraviolet', 200, '#362a55', '#2c2247'], night: ['Emerald', 300, '#1d4035', '#17352c']};
+let club = {theme: 'forest', history: []}, buyer = 0;
+try { club = JSON.parse(localStorage.getItem(SAVE + '-club')) || club; } catch (e) { /* defaults */ }
+profiles = profiles.map(me => ({games: 0, won: 0, streak: 0, owned: ['forest'], ...me}));
+
+function save() {
+  try {
+    localStorage.setItem(SAVE, JSON.stringify(profiles));
+    localStorage.setItem(SAVE + '-club', JSON.stringify(club));
+  } catch (e) { /* keep in memory */ }
+}
+
+function applyTheme() {
+  const [, , light, dark] = THEMES[club.theme];
+  document.documentElement.style.setProperty('--t1', light);
+  document.documentElement.style.setProperty('--t2', dark);
+}
+
+function record() {
+  const side = online ? online.side : 0, won = winner === side, me = profiles[0];
+  me.games++;
+  me.won += won;
+  me.streak = won ? me.streak + 1 : 0;
+  const level = botLevel();
+  const opp = online ? online.name : rival() ? COACHES[special.id].name : `${level[0].toUpperCase() + level.slice(1)} Bot`;
+  club.history = [{opp, won, side, at: Date.now(), moves: [...played]}, ...club.history].slice(0, 20);
+  save();
+}
+
+function showView(view) {
+  stopAuto();
+  for (const id of ['play', 'puzzles', 'shop', 'learn', 'replay']) $('v-' + id).hidden = id !== view;
+  document.querySelectorAll('nav button').forEach(el => el.setAttribute('aria-current', el.dataset.view === view ? 'page' : 'false'));
+  trying = {};
+  applyTheme();
+  applyLook();
+  if (view === 'puzzles') showPuzzles();
+  if (view === 'shop') showShop();
+  document.querySelector('main').scrollTop = 0;
+  if (view === 'play') showStats();
+}
+
+const titleFor = blitz => TITLES.filter(t => blitz >= t[0]).pop()[1];
+
+// Bot wins pay a few coins; beating a person pays more, plus Blitz.
+function award() {
+  record();
+  if (online) {
+    if (winner !== online.side) return 'Good game. Queue up again!';
+    profiles[0].coins += 50;
+    profiles[0].blitz += 50;
+    save();
+    return `+50 coins, +50 Blitz. Title: ${titleFor(profiles[0].blitz)}`;
+  }
+  if (vsAI && winner === 1) return 'The bot earns nothing. Try again!';
+  const me = profiles[0], before = titleFor(me.blitz);
+  const coins = vsAI ? BOT_PRIZE[botLevel()] : 50, blitz = vsAI ? 0 : 50;
+  me.coins += coins;
+  me.blitz += blitz;
+  save();
+  const title = titleFor(me.blitz);
+  return `+${coins} coins${blitz ? `, +${blitz} Blitz` : ''}${title !== before ? `. New title: ${title}!` : ''}`;
+}
+
+function showMenu() {
+  leaveMatch();
+  newGame();
+  $('menu').hidden = false;
+  showView('play');
+}
+
+const matches = () => club.history.filter(m => m && m.moves);
+
+function showStats() {
+  const me = profiles[0], next = TITLES.find(t => t[0] > me.blitz);
+  $('me').innerHTML = `<h2></h2><div>${titleFor(me.blitz)} · ${me.blitz} Blitz · ${me.coins} coins</div>
+    <progress aria-label="Progress to next title" max="${next ? next[0] : 1}" value="${next ? me.blitz : 1}"></progress>
+    <small>${next ? `${next[0] - me.blitz} Blitz to ${next[1]}. ` : ''}${me.games} played, ${me.games ? Math.round(100 * me.won / me.games) : 0}% won, streak ${me.streak}</small>`;
+  $('me').querySelector('h2').textContent = me.name || '';
+  $('history').replaceChildren(...matches().map(m => {
+    const row = document.createElement('li'), button = document.createElement('button');
+    button.className = 'match';
+    for (const value of [m.won ? 'Won' : 'Lost', 'vs ' + m.opp,
+        new Date(m.at).toLocaleString([], {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}), `${m.moves.length} moves`]) {
+      const cell = document.createElement('span');
+      cell.textContent = value;
+      button.appendChild(cell);
+    }
+    button.firstChild.className = m.won ? 'won' : 'lost';
+    button.onclick = () => openReplay(m);
+    row.appendChild(button);
+    return row;
+  }));
+  if (!matches().length) $('history').textContent = 'No matches yet.';
+  showPrize();
+  showCoaches();
+}
+
+/* ---------- Replay viewer ---------- */
+let replay = null, ply = 0, auto = null;
+const notation = code => `${code >= 100 ? '■' : ''}${'abcdefg'[code % 100 % N]}${N - Math.floor(code % 100 / N)}`;
+
+function stopAuto() {
+  clearInterval(auto);
+  auto = null;
+  $('rplay').textContent = 'Play';
+}
+
+const MARKS = {Best: '★', Great: '!', Good: '', Mistake: '?', Blunder: '??'};
+let grades = [], reviewTimer;
+const NEUTRAL = {name: 'Game review', art: '', win: 'You won.', lose: 'You lost.', great: 'Strong move.', fine: 'Solid.', bad: 'That gave ground away.'};
+const reviewer = () => COACHES_ON && COACHES[club.coach] || NEUTRAL;
+
+// Compare each of your moves with the best one the look-ahead can find.
+function analyse(match) {
+  let s = initialState();
+  return match.moves.map(code => {
+    const played = {type: code >= 100 ? 'block' : 'move', to: code % 100};
+    let grade = null;
+    if (s.turn === match.side) {
+      const list = ranked(s), best = list[0];
+      const found = list.find(x => x.a.type === played.type && x.a.to === played.to);
+      if (!found) { s = apply(s, played); return null; }
+      const loss = best.score - found.score;
+      const label = loss <= 1 ? 'Best' : loss <= 6 ? 'Great' : loss <= 30 ? 'Good' : loss <= 100 ? 'Mistake' : 'Blunder';
+      grade = {label, loss, accuracy: 100 * Math.exp(-loss / 60), best: best.a};
+    }
+    s = apply(s, played);
+    return grade;
+  });
+}
+
+function review() {
+  grades = analyse(replay);
+  const mine = grades.filter(Boolean);
+  const accuracy = Math.round(mine.reduce((sum, g) => sum + g.accuracy, 0) / (mine.length || 1));
+  $('summary').textContent = `Accuracy ${accuracy}%. ` + Object.keys(MARKS)
+    .map(label => `${label}: ${mine.filter(g => g.label === label).length}`).join(' · ');
+  [...$('rmoves').children].forEach((el, k) => {
+    if (grades[k]) el.textContent += ' ' + MARKS[grades[k].label];
+  });
+  showTurningPoint();
+  seek(ply);
+}
+
+function comment() {
+  const c = reviewer(), grade = grades[ply - 1];
+  [...$('rgrid').children].forEach((el, i) => el.classList.toggle('tip', !!grade && grade.label !== 'Best' && grade.best.to === i));
+  if (!grades.length) return;
+  if (!ply) $('rsay').textContent = `${c[replay.won ? 'win' : 'lose']} Let’s review. Press Play or ▶.`;
+  else if (!grade) $('rsay').textContent = `${replay.opp} played ${notation(replay.moves[ply - 1])}.`;
+  else {
+    const mood = ['Best', 'Great'].includes(grade.label) ? 'great' : grade.label === 'Good' ? 'fine' : 'bad';
+    const better = grade.label === 'Best' ? '' : ` Best was to ${grade.best.type} ${'abcdefg'[grade.best.to % N]}${N - Math.floor(grade.best.to / N)} (yellow).`;
+    $('rsay').textContent = `${grade.label}! ${c[mood]}${better}`;
+  }
+}
+
+function openReplay(match) {
+  replay = match;
+  showView('replay');
+  const you = NAMES[match.side];
+  $('rtitle').textContent = match.shared ? `Shared match: ${NAMES[match.won ? match.side : 1 - match.side]} won` : `${profiles[0].name} (${you}) vs ${match.opp}: ${match.won ? 'Won' : 'Lost'}`;
+  $('rmoves').replaceChildren(...match.moves.map((code, k) => {
+    const button = document.createElement('button');
+    button.textContent = `${k + 1}. ${notation(code)}`;
+    button.style.color = COLORS[k % 2];
+    button.onclick = () => { stopAuto(); seek(k + 1); };
+    return button;
+  }));
+  grades = [];
+  $('graph').replaceChildren();
+  $('worst').hidden = $('shared').hidden = true;
+  $('export').textContent = 'Share code';
+  $('rface').innerHTML = reviewer().art;
+  $('rface').hidden = !reviewer().art;
+  $('rname').textContent = reviewer().name;
+  $('rsay').textContent = 'Let me look over that game…';
+  $('summary').textContent = '';
+  seek(0);
+  clearTimeout(reviewTimer);
+  reviewTimer = setTimeout(review, 60);
+}
+
+function seek(n) {
+  ply = Math.max(0, Math.min(replay.moves.length, n));
+  let s = initialState();
+  for (const code of replay.moves.slice(0, ply))
+    s = apply(s, {type: code >= 100 ? 'block' : 'move', to: code % 100});
+  [...$('rgrid').children].forEach((el, i) => el.className = s.walls[i] ? 'w' : '');
+  document.querySelectorAll('.mini .piece').forEach((el, p) => {
+    el.style.transform = `translate(${s.pos[p] % N * 100}%, ${Math.floor(s.pos[p] / N) * 100}%)`;
+  });
+  [...$('rmoves').children].forEach((el, k) => el.setAttribute('aria-pressed', k === ply - 1));
+  comment();
+}
+
+function control(go) {
+  if (go === 'back') return showView('play');
+  if (go === 'play') {
+    if (auto) return stopAuto();
+    if (ply === replay.moves.length) seek(0);
+    $('rplay').textContent = 'Pause';
+    auto = setInterval(() => { seek(ply + 1); if (ply === replay.moves.length) stopAuto(); }, 700);
+    return;
+  }
+  stopAuto();
+  seek({first: 0, prev: ply - 1, next: ply + 1, last: replay.moves.length}[go]);
+}
+
+function showPrize() {
+  $('prize').textContent = `You are Red. Win ${BOT_PRIZE[$('level').value]} coins, no Blitz`;
+}
+
+function celebrate() {
+  if (special?.type === 'puzzle' && winner === 0) {
+    club.solved = {...club.solved, [`${special.day}-${special.n}`]: true};
+    save();
+  }
+  $('reward').textContent = special && !rival() ? (special.type === 'puzzle' ? (winner === 0 ? 'Puzzle solved!' : 'Not solved. Try again.') : 'Practice game, no rewards.') : award();
+  $('review').hidden = !!special && !rival();
+  const loser = 1 - winner;
+  wins[winner]++;
+  burst(...center(state.pos[loser]), COLORS[loser], 90, 10);
+  shake(18);
+  tone(220, 30, .7, 'sawtooth', .25);
+  [523, 659, 784, 1047].forEach((f, k) => tone(f, f, .3, 'square', .09, .5 + k * .13));
+  winTimer = setTimeout(() => {
+    revealed = true;
+    render();
+    for (let k = 0; k < 6; k++)
+      burst(innerWidth * (.15 + Math.random() * .7), innerHeight * (.15 + Math.random() * .4), look('burst')[k % look('burst').length], 45, 9);
+  }, 900);
+}
+
+function arrow(step) {
+  if (winner !== null || aiTurn()) return;
+  const [dr, dc] = step, at = state.pos[state.turn];
+  const r = Math.floor(at / N) + dr, c = at % N + dc, to = r * N + c;
+  if (r >= 0 && r < N && c >= 0 && c < N && open(state, to)) return play({type: 'move', to});
+  tone(110, 80, .12, 'sawtooth', .12);
+  if (!calm) pieces[state.turn].animate([{translate: '0 0'}, {translate: `${dc * 10}px ${dr * 10}px`}, {translate: '0 0'}], 160);
+}
+
+/* ---------- Coaches ---------- */
+// One shared head; each coach adds their own hair and props.
+const kid = (bg, shirt, extra) => `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="18" fill="${bg}"/>
+  <path d="M18 100Q20 68 50 68T82 100Z" fill="${shirt}"/><circle cx="50" cy="44" r="25" fill="#f2c29b"/>${extra}</svg>`;
+const eyes = '<circle cx="41" cy="43" r="3"/><circle cx="59" cy="43" r="3"/>';
+const COACHES = {
+  zino: {name: 'Zino', pitch: 'Want some lollipops? Pick me, I can help you win every round!',
+    art: kid('#ffd1e3', '#ff6b6b', `<path d="M25 42Q22 14 52 18T76 42Q62 25 25 42Z" fill="#5a3520"/>${eyes}
+      <path d="M40 55Q50 65 60 55" fill="#fff" stroke="#7a2e2e" stroke-width="2"/><path d="M75 62L68 92" stroke="#fff" stroke-width="4"/>
+      <circle cx="78" cy="56" r="13" fill="#ff3d7f"/><path d="M78 56q5 0 3 5t-9 0 1-12 14 3" fill="none" stroke="#fff" stroke-width="3"/>`),
+    hello: 'Yay, a game! Let’s trap that bot!', great: 'Ooh, sweet move! Sweeter than my lolly!', fine: 'That’s okay! Keep going!',
+    bad: 'Uh oh, that one was a bit sour.', win: 'WE WON! Lollipops for everyone!', lose: 'Aww. Next one’s ours!'},
+  connor: {name: 'Connor', pitch: 'I’ve read 47 books about boxes. Pick me, and we’ll win with science.',
+    art: kid('#cfe0ff', '#2f4b7c', `<path d="M24 44Q22 17 50 18T76 44L70 30Q52 38 34 28Z" fill="#2b1d16"/>${eyes}
+      <g fill="none" stroke="#222" stroke-width="2.5"><circle cx="41" cy="43" r="8"/><circle cx="59" cy="43" r="8"/><path d="M49 43h2"/></g>
+      <path d="M43 58h14" stroke="#7a2e2e" stroke-width="2.5"/><path fill="#c0392b" d="M24 74h52v9H24z"/><path fill="#27ae60" d="M28 83h48v9H28z"/><path fill="#f1c40f" d="M22 92h54v8H22z"/>`),
+    hello: 'I’ve read up on this. Count your exits every turn.', great: 'Excellent. That is the textbook choice.', fine: 'Reasonable, though a stronger option existed.',
+    bad: 'Careful. That gives away space you need.', win: 'Victory, precisely as studied.', lose: 'A useful lesson. Review the replay.'},
+  cameron: {name: 'Cameron', pitch: 'Pick me! Pick me! I only forgot the rules twice today!',
+    art: kid('#d8f5a2', '#f08c00', `<path d="M26 36L22 16 37 25 42 9 52 23 66 10 65 27 82 21 74 38Q50 22 26 36Z" fill="#e8590c"/>
+      <g fill="#fff"><circle cx="40" cy="42" r="8"/><circle cx="61" cy="40" r="6"/></g><circle cx="43" cy="44" r="3"/><circle cx="59" cy="39" r="2.5"/>
+      <path d="M36 54Q50 70 66 52Z" fill="#7a2e2e"/><path d="M47 61q0 14 8 12t4-14" fill="#ff8787"/>`),
+    hello: 'Hi! I’m your coach! I think. Where’s my other shoe?', great: 'WHOA. Did you do that on purpose?!', fine: 'Yep, that sure was a move.',
+    bad: 'Bonk! Even I wouldn’t do that. Probably.', win: 'We did it! I’m gonna tell my sock!', lose: 'The bot cheated by being good.'}
+};
+// Each coach plays at their own level and talks like a rival.
+const RIVALS = {
+  zino: {level: 'easy', hello: 'My turn to be your rival! No fair peeking at my lolly.', great: 'Hey! That was really good!', fine: 'Hmm, okay, okay.', bad: 'Hehe, thank you for that one!', win: 'You got me! Good game!', lose: 'I won! Want a lolly anyway?'},
+  cameron: {level: 'medium', hello: 'Versus mode! Which colour am I again?', great: 'Stop being good, it confuses me.', fine: 'I saw that. I think.', bad: 'Ha! Even I noticed that one!', win: 'You win. I was distracted by a pigeon.', lose: 'I WON?! Write this down!'},
+  connor: {level: 'hard', hello: 'I shall not go easy on you. Begin.', great: 'An impressive move. Noted.', fine: 'Adequate.', bad: 'That is an error, and I will use it.', win: 'Well played. I must revise my notes.', lose: 'As calculated. Study the review.'}
+};
+const rival = () => special?.type === 'versus' ? RIVALS[special.id] : null;
+const botLevel = () => rival()?.level || $('level').value;
+const startVersus = id => launch(initialState(), {type: 'versus', id});
+
+const COACHES_ON = false;
+const coach = () => !COACHES_ON ? false : rival() ? COACHES[special.id] : vsAI && !online && special?.type !== 'puzzle' && special?.type !== 'tutorial' && COACHES[club.coach];
+
+function coachSay(mood) {
+  const c = coach();
+  $('coach').hidden = !c;
+  if (!c) return;
+  $('face').innerHTML = c.art;
+  $('cname').textContent = c.name;
+  $('say').textContent = rival()?.[mood] || look('quips')?.[mood] || c[mood];
+  $('hint').hidden = !!rival();
+}
+
+// Every legal action with its two-move look-ahead score, best first.
+const ranked = (s = state) => actions(s).map(a => ({a, score: -search(apply(s, a), 1, -Infinity, Infinity)}))
+  .sort((x, y) => y.score - x.score);
+
+function judge(a) {
+  const list = ranked(), mine = list.find(x => x.a.type === a.type && x.a.to === a.to);
+  if (!mine) return null;
+  const loss = list[0].score - mine.score;
+  return loss <= 6 ? 'great' : loss <= 30 ? 'fine' : 'bad';
+}
+
+// A gold star pops over the square when you play a great move.
+function star(to) {
+  const badge = document.createElement('div'), [x, y] = center(to);
+  badge.className = 'star';
+  badge.textContent = '★';
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', 'Great move');
+  badge.style.left = `${x}px`;
+  badge.style.top = `${y}px`;
+  document.body.appendChild(badge);
+  setTimeout(() => badge.remove(), 1400);
+  burst(x, y, '#ffd84d', 26, 5);
+  [988, 1319, 1976].forEach((f, k) => tone(f, f, .18, 'triangle', .1, .12 + k * .08));
+}
+
+function hint() {
+  if (!coach() || rival() || winner !== null || aiTurn()) return;
+  const {a} = ranked()[0];
+  setMode(a.type);
+  $('tiles').children[a.to].classList.add('hint');
+  $('say').textContent = `Try ${a.type === 'move' ? 'moving to' : 'blocking'} the flashing square.`;
+}
+
+function showCoaches() {
+  $('coaches').parentElement.hidden = !COACHES_ON;
+  $('vscoach').disabled = !club.coach;
+  $('vscoach').textContent = club.coach ? `Play against ${COACHES[club.coach].name} (${RIVALS[club.coach].level})` : 'Pick a coach to play against';
+  $('coaches').replaceChildren(...Object.entries(COACHES).map(([id, c]) => {
+    const button = document.createElement('button');
+    button.innerHTML = `${c.art}<b>${c.name}</b>`;
+    button.setAttribute('aria-pressed', club.coach === id);
+    button.onmouseenter = button.onfocus = () => { $('pitch').textContent = `${c.name}: “${c.pitch}”`; };
+    button.onmouseleave = button.onblur = () => { $('pitch').textContent = ''; };
+    button.onclick = () => { club.coach = club.coach === id ? null : id; save(); showCoaches(); };
+    return button;
+  }));
+}
+
+/* ---------- Clocks, resigning and endings ---------- */
+let botSide = 1, clock, turnStart, reason = 'trap', away = false, armed = null;
+const timeLeft = p => Math.max(0, clock[p] - (winner === null && p === state.turn && !away ? Date.now() - turnStart : 0));
+
+function showClocks() {
+  ['rt', 'bt'].forEach((id, p) => {
+    const total = Math.ceil(timeLeft(p) / 1000);
+    $(id).textContent = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    $(id).classList.toggle('low', total <= 30);
+  });
+}
+
+function finish(who, why) {
+  if (winner !== null) return;
+  clock[state.turn] = timeLeft(state.turn);
+  clearTimeout(timer);
+  winner = who;
+  reason = why;
+  render();
+  celebrate();
+  coachSay(who !== botSide ? 'win' : 'lose');
+}
+
+setInterval(() => {
+  if (winner !== null || away || !$('menu').hidden || special?.type === 'puzzle' || special?.type === 'tutorial') return;
+  showClocks();
+  // Online, each player reports their own flag, so both screens agree.
+  if (timeLeft(state.turn) || online && state.turn !== online.side) return;
+  if (online) { online.end = 'time'; send(gameMessage()); }
+  finish(1 - state.turn, 'time');
+}, 200);
+
+function resign() {
+  if (winner !== null) return;
+  if (!armed) {
+    $('resign').textContent = 'Confirm resign';
+    armed = setTimeout(() => { armed = null; $('resign').textContent = 'Resign'; }, 3000);
+    return;
+  }
+  clearTimeout(armed);
+  armed = null;
+  $('resign').textContent = 'Resign';
+  if (online) { online.end = 'resign'; send(gameMessage()); }
+  finish(online ? 1 - online.side : 1, 'resign');
+}
+
+/* ---------- Game flow and rendering ---------- */
+const aiTurn = () => winner === null && (vsAI && state.turn === botSide || !!online && state.turn !== online.side);
+
+/* ---------- Online 1v1: players share state through room presence ---------- */
+// Online page: built-in room. Downloaded file: a free public MQTT relay.
+const connect = () => window.claude && window.claude.use ? window.claude.use('room') : relayRoom();
+const RELAY = 'wss://broker.emqx.io:8084/mqtt', TOPIC = 'boxed-in-game/v3/lobby';
+
+// Minimal MQTT 3.1.1 packets, so no library is needed.
+const text = value => { const b = new TextEncoder().encode(value); return [b.length >> 8, b.length & 255, ...b]; };
+function packet(type, body) {
+  const head = [type];
+  let n = body.length;
+  do { head.push(n % 128 | (n > 127 ? 128 : 0)); n = Math.floor(n / 128); } while (n);
+  return new Uint8Array([...head, ...body]);
+}
+
+function relayRoom() {
+  return new Promise(resolve => {
+    const id = Math.random().toString(36).slice(2, 10), others = new Map();
+    let mine = null, handler = () => {}, buffer = [], beat, ping, socket;
+    try { socket = new WebSocket(RELAY, 'mqtt'); } catch (e) { return resolve(null); }
+    socket.binaryType = 'arraybuffer';
+    const giveUp = setTimeout(() => socket.close(), 8000);
+    const publish = () => {
+      if (socket.readyState === 1) socket.send(packet(0x30, [...text(TOPIC), ...new TextEncoder().encode(JSON.stringify({id, mm: mine}))]));
+    };
+    const api = {
+      peers: () => [{peer: id, sameTab: true, kind: 'viewer', presence: {mm: mine}},
+        ...[...others].map(([peer, o]) => ({peer, kind: 'viewer', presence: {mm: o.mm}}))],
+      presence: async patch => { mine = patch.mm; publish(); },
+      onPeers: fn => { handler = fn; }
+    };
+
+    function receive(type, body) {
+      if (type === 2) socket.send(packet(0x82, [0, 1, ...text(TOPIC), 0]));
+      if (type === 9) {
+        clearTimeout(giveUp);
+        // Say "still here" every second and forget players who go quiet.
+        beat = setInterval(() => {
+          if (mine) publish();
+          for (const [peer, o] of others) if (Date.now() - o.seen > 6000) others.delete(peer);
+          handler();
+        }, 1000);
+        ping = setInterval(() => socket.send(new Uint8Array([0xc0, 0])), 30000);
+        resolve(api);
+      }
+      if (type !== 3) return;
+      try {
+        const from = JSON.parse(new TextDecoder().decode(new Uint8Array(body.slice(2 + body[0] * 256 + body[1]))));
+        if (from.id === id) return;
+        others.set(String(from.id), {mm: from.mm, seen: Date.now()});
+        handler();
+      } catch (e) { /* ignore junk on the public relay */ }
+    }
+
+    socket.onopen = () => socket.send(packet(0x10, [...text('MQTT'), 4, 2, 0, 60, ...text('boxed-' + id)]));
+    socket.onmessage = e => {
+      buffer.push(...new Uint8Array(e.data));
+      while (buffer.length > 1) {
+        let length = 0, i = 1, scale = 1, byte;
+        do {
+          if (i >= buffer.length) return;
+          byte = buffer[i++];
+          length += (byte & 127) * scale;
+          scale *= 128;
+        } while (byte & 128);
+        if (buffer.length < i + length) return;
+        const type = buffer[0] >> 4, body = buffer.slice(i, i + length);
+        buffer = buffer.slice(i + length);
+        receive(type, body);
+      }
+    };
+    socket.onclose = () => {
+      clearTimeout(giveUp);
+      clearInterval(beat);
+      clearInterval(ping);
+      others.clear();
+      if (room === api) { room = null; watching = false; handler(); }
+      resolve(null);
+    };
+  });
+}
+let room = null, online = null, queued = false, want = null, lostTimer = null, watching = false;
+const clean = text => String(text || '').replace(/[<>&"']/g, '').slice(0, 16) || 'Player';
+const send = mm => room && room.presence({mm}).catch(() => {});
+let nonce = '';
+const gameMessage = () => ({...card(), want, nonce, match: online.id, moves: online.moves.slice(-4), end: online.end});
+const card = () => ({name: profiles[0].name, blitz: profiles[0].blitz});
+
+async function joinQueue() {
+  $('mmstatus').textContent = 'Connecting…';
+  room = room || await connect();
+  if (!room) {
+    $('mmstatus').textContent = window.claude ? 'Online play needs you to be signed in.' : 'Couldn’t reach the matchmaking relay. Check your internet and try again.';
+    return;
+  }
+  if ($('menu').hidden) return;
+  if (!watching) room.onPeers(sync, () => { $('mmstatus').textContent = 'Matchmaking is unavailable here.'; });
+  watching = queued = true;
+  want = null;
+  nonce = Math.random().toString(36).slice(2, 10);
+  $('mmstatus').textContent = 'In queue, waiting for an opponent…';
+  send({...card(), q: true, want, nonce});
+  sync();
+}
+function sync() {
+  if (!room) return;
+  const peers = room.peers(), self = peers.find(p => p.sameTab);
+  if (!self) return;
+  if (online) return follow(peers);
+  if (!queued) return;
+  // Look for someone who is free, or already asking for us.
+  const free = peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence.mm && (p.presence.mm.q
+    ? [null, self.peer].includes(p.presence.mm.want) : want === p.peer && p.presence.mm.want === self.peer))
+    .sort((a, b) => (b.presence.mm.want === self.peer) - (a.presence.mm.want === self.peer) || a.peer.localeCompare(b.peer));
+  const other = free[0];
+  if (!other) return;
+  if (want !== other.peer) {
+    want = other.peer;
+    send({...card(), q: true, want, nonce});
+  }
+  if (other.presence.mm.want === self.peer) startMatch(self, other);
+}
+
+function startMatch(self, other) {
+  const them = other.presence.mm, blitz = Number(them.blitz) || 0;
+  queued = false;
+  vsAI = false;
+  newGame();
+  online = {peer: other.peer, side: self.peer < other.peer ? 0 : 1, name: clean(them.name), moves: [], end: null,
+    id: [nonce, String(them.nonce)].sort().join('.')};
+  $('menu').hidden = true;
+  $('restart').hidden = true;
+  $('versus').hidden = false;
+  $('versus').textContent = `You (${NAMES[online.side]}) vs ${online.name} · ${titleFor(blitz)} · ${blitz} Blitz`;
+  send(gameMessage());
+  tone(440, 880, .3, 'triangle');
+  render();
+}
+
+function follow(peers) {
+  const self = peers.find(p => p.sameTab);
+  const other = peers.find(p => p.peer === online.peer);
+  const mm = other && other.presence.mm;
+  if (mm && !mm.q && mm.want === self.peer && mm.match === online.id) {
+    clearTimeout(lostTimer);
+    lostTimer = null;
+    if (away) { away = false; turnStart = Date.now(); render(); }
+    // Only the next move in sequence is accepted; repeats and stale ones are ignored.
+    const next = state.turn !== online.side && (mm.moves || []).find(m => m[0] === turns + 1);
+    if (next) play({type: next[1] >= 100 ? 'block' : 'move', to: next[1] % 100}, Math.max(1, Number(next[2]) || 0));
+    if (mm.end === 'time' || mm.end === 'resign') finish(online.side, mm.end);
+  } else if (!lostTimer && winner === null) {
+    lostTimer = setTimeout(() => {
+      clock[state.turn] = timeLeft(state.turn);
+      away = true;
+      $('msg').textContent = 'Opponent disconnected. Clocks are paused. Resign to leave.';
+    }, 5000);
+  }
+}
+
+function leaveMatch() {
+  clearTimeout(lostTimer);
+  lostTimer = null;
+  online = null;
+  queued = false;
+  want = null;
+  send(null);
+  $('restart').hidden = false;
+  $('versus').hidden = true;
+  $('mmstatus').textContent = '';
+}
+
+function newGame() {
+  clearTimeout(timer);
+  clearTimeout(winTimer);
+  played = [];
+  document.querySelectorAll('.star').forEach(el => el.remove());
+  $('log').replaceChildren();
+  revealed = false; parts = []; rings = [];
+  state = initialState();
+  mode = 'move'; turns = 0; winner = null;
+  special = null; botSide = 1;
+  clock = [MATCH.clockMs, MATCH.clockMs]; turnStart = Date.now(); reason = 'trap'; away = false;
+  render();
+  coachSay('hello');
+}
+
+function play(a, theirTime) {
+  if (special?.type === 'tutorial') return tutorialMove(a);
+  const remote = theirTime !== undefined;
+  if (special?.failed || !remote && winner === null && !timeLeft(state.turn)) return;
+  if (online && !remote && state.turn !== online.side) return;
+  if (winner !== null || !actions(state).some(x => x.type === a.type && x.to === a.to)) return;
+  const yours = !remote && state.turn === (online ? online.side : 1 - botSide) && special?.type !== 'puzzle';
+  const verdict = yours ? judge(a) : null;
+  const player = state.turn, move = {...a, from: state.pos[player]};
+  clock[player] = remote ? theirTime : timeLeft(player);
+  turnStart = Date.now();
+  const before = state;
+  state = apply(state, a);
+  turns++;
+  played.push(a.to + (a.type === 'block' ? 100 : 0));
+  if (online && !remote) {
+    online.moves.push([turns, a.to + (a.type === 'block' ? 100 : 0), clock[player]]);
+    send(gameMessage());
+  }
+  const item = document.createElement('li');
+  item.textContent = `${NAMES[player]} ${a.type === 'block' ? '■ ' : ''}${'abcdefg'[a.to % N]}${N - Math.floor(a.to / N)}`;
+  item.style.color = COLORS[player];
+  $('log').appendChild(item);
+  item.scrollIntoView({block: 'nearest'});
+  mode = 'move';
+  if (!movesFor(state, state.turn).length) winner = 1 - state.turn;
+  render(a.type === 'block' ? a.to : -1);
+  effects(move, player);
+  if (verdict === 'great') star(a.to);
+  if (winner !== null) { celebrate(); coachSay(winner !== botSide ? 'win' : 'lose'); }
+  else if (verdict) coachSay(verdict);
+  if (special?.type === 'puzzle' && winner === null && player === 0) {
+    special.used++;
+    if (special.used >= special.n || !keeps(state, special.n - special.used)) {
+      special.failed = true;
+      special.msg = 'Not that one: Blue could escape. Taking it back…';
+      render();
+      timer = setTimeout(() => {
+        state = before;
+        turns--;
+        played.pop();
+        $('log').lastChild.remove();
+        special.used--;
+        special.failed = false;
+        special.msg = goal(special.n - special.used) + ' Stuck? Press Hint.';
+        mode = canBlock(state, 0) ? 'block' : 'move';
+        render();
+      }, 1500);
+      return;
+    }
+  }
+  if (special?.type === 'puzzle' && winner === null && player === 0) special.msg = 'Good move! Blue is stepping away…';
+  if (special?.type === 'puzzle' && player === 1) {
+    special.msg = goal(special.n - special.used);
+    mode = canBlock(state, 0) ? 'block' : 'move';
+    render();
+  }
+  if (vsAI && aiTurn()) timer = setTimeout(() => play(special?.type === 'puzzle'
+    ? {type: 'move', to: movesFor(state, 1)[0]} : aiAction()), 550);
+  if (online) sync();
+}
+
+function setMode(m) {
+  if (winner !== null || aiTurn() || (m === 'block' && !canBlock(state))) return;
+  mode = m;
+  render();
+}
+
+// Puzzles start with only a few blocks, so count from that allowance instead.
+const placed = p => (special?.type === 'puzzle' ? (p ? 0 : special.n) : MATCH.blocks) - state.left[p];
+
+function render(popped = -1) {
+  const me = state.turn, live = winner === null && !aiTurn(), moves = movesFor(state, me);
+  document.body.classList.toggle('blue', me === 1);
+  [...$('tiles').children].forEach((el, i) => {
+    const valid = live && mode === 'move' && moves.includes(i);
+    const can = live && mode === 'block' && open(state, i);
+    el.className = 'cell' + (state.walls[i] ? ' wall' : '') + (valid ? ' valid' : '') + (can ? ' can' : '') + (i === popped ? ' pop' : '');
+    el.tabIndex = valid || can ? 0 : -1;
+    const what = state.walls[i] ? 'blocked' : i === state.pos[0] ? 'Red' : i === state.pos[1] ? 'Blue' : 'empty';
+    el.setAttribute('aria-label', `Row ${Math.floor(i / N) + 1}, column ${i % N + 1}, ${what}`);
+  });
+  pieces.forEach((el, p) => {
+    el.style.transform = `translate(${state.pos[p] % N * 100}%, ${Math.floor(state.pos[p] / N) * 100}%)`;
+  });
+  $('r').textContent = placed(0);
+  $('b').textContent = placed(1);
+  $('turn').textContent = online ? (aiTurn() ? 'Opponent’s turn' : 'Your turn') : aiTurn() ? `${rival() ? COACHES[special.id].name : 'Bot'} is thinking…` : 'Your turn';
+  for (const m of ['move', 'block']) {
+    $(m).setAttribute('aria-pressed', mode === m);
+    $(m).disabled = !live || (m === 'block' && !canBlock(state));
+  }
+  $('msg').textContent =
+    !state.left[0] && !state.left[1] ? 'No blocks left. If neither side can be trapped, restart the match.' :
+    !state.left[me] ? 'Out of blocks: you can only move.' :
+    state.cool[me] ? (turns ? 'You just blocked, so move this turn.' : 'No blocks on the opening turn: move first.') :
+    mode === 'move' ? 'Arrow keys or click to move. Right-click any empty tile to block.' :
+    'Click any empty tile to place a block.';
+  pieces.forEach((el, p) => {
+    const exits = movesFor(state, p).length, c = p ? 'b' : 'r';
+    el.classList.toggle('danger', exits < 2);
+    $(c + 'x').textContent = `${exits} ${exits === 1 ? 'exit' : 'exits'}`;
+    $(c).parentElement.classList.toggle('danger', exits < 2);
+  });
+  showClocks();
+  if (winner !== null) $('turn').textContent = 'Game over';
+  $('restart').hidden = !!online || special?.type === 'practice' || special?.type === 'tutorial';
+  if (special?.msg) $('msg').textContent = special.msg;
+  $('phint').hidden = special?.type !== 'puzzle' || winner !== null;
+  if (special?.type === 'puzzle') $('turn').textContent = special.failed ? 'Try again' : 'Puzzle';
+  document.querySelectorAll('.clock').forEach(el => el.hidden = special?.type === 'puzzle' || special?.type === 'tutorial');
+  showLesson();
+  if (special?.type === 'tutorial') {
+    if (special.step === 3 && !special.busy) $('tiles').children[LESSONS[3].to].classList.add('hint');
+  }
+  $('resign').hidden = winner !== null || !!special && !rival();
+  $('home').hidden = !!online && winner === null;
+  $('over').hidden = !revealed;
+  if (revealed) {
+    $('over').style.setProperty('--c', `var(--${NAMES[winner].toLowerCase()})`);
+    $('winner').textContent = `${NAMES[winner]} Wins!`;
+    $('length').textContent = `${NAMES[1 - winner]} ${{trap: 'was boxed in', time: 'ran out of time', resign: 'resigned'}[reason]}. The match lasted ${turns} turns.`;
+    $('again').focus();
+  }
+}
+
+for (let i = 0; i < N * N; i++) {
+  const el = document.createElement('button');
+  el.addEventListener('click', () => { if (!aiTurn()) play({type: mode, to: i}); });
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (!aiTurn()) play({type: 'block', to: i});
+  });
+  $('tiles').appendChild(el);
+}
+
+function setOpponent(ai) {
+  vsAI = ai;
+  wins = [0, 0];
+  $('menu').hidden = true;
+  leaveMatch();
+  newGame();
+}
+
+$('level').onchange = showPrize;
+$('home').onclick = $('quit').onclick = showMenu;
+$('ladder').textContent = 'Titles by Blitz: ' + TITLES.map(t => `${t[1]} ${t[0]}`).join(', ');
+$('pve').onclick = () => setOpponent(true);
+const restart = () => {
+  if (online) return;
+  if (special?.type === 'tutorial') return startTutorial();
+  if (special?.type === 'puzzle') return launch(special.start, {...special, used: 0, failed: false, msg: goal(special.n)});
+  if (rival()) return startVersus(special.id);
+  if (special) return showMenu();
+  setOpponent(true);
+};
+$('restart').onclick = restart;
+$('again').onclick = () => {
+  if (!online) return rival() ? startVersus(special.id) : special ? showMenu() : setOpponent(true);
+  showMenu();
+  $('online').hidden = false;
+  joinQueue();
+};
+$('matchmake').onclick = () => { $('online').hidden = !$('online').hidden; };
+$('duel').onclick = joinQueue;
+$('hint').onclick = hint;
+$('resign').onclick = resign;
+$('review').onclick = () => { showMenu(); openReplay(matches()[0]); };
+function toggleSound() {
+  muted = !muted;
+  $('sound').setAttribute('aria-pressed', !muted);
+}
+$('sound').onclick = toggleSound;
+$('move').onclick = () => setMode('move');
+$('block').onclick = () => setMode('block');
+const ARROWS = {arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1]};
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, select, textarea')) return;
+  if (!$('menu').hidden && !$('v-replay').hidden) {
+    const go = {arrowleft: 'prev', arrowright: 'next', home: 'first', end: 'last', escape: 'back'}[e.key.toLowerCase()];
+    if (go) { e.preventDefault(); control(go); }
+  }
+  if (!$('menu').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (ARROWS[key]) {
+    e.preventDefault();
+    if (!e.repeat) arrow(ARROWS[key]);
+    return;
+  }
+  if (key === 'escape' && !(online && winner === null)) showMenu();
+  if (key === 'h') { hint(); puzzleHint(); }
+  if (key === 's') toggleSound();
+  if (key === 'm') setMode('move');
+  if (key === 'b') setMode('block');
+  if (key === 'r') restart();
+});
+document.querySelectorAll('nav button').forEach(el => el.onclick = () => showView(el.dataset.view));
+document.querySelectorAll('[data-go]').forEach(el => el.onclick = () => control(el.dataset.go));
+for (let i = 0; i < N * N; i++) $('rgrid').appendChild(document.createElement('i'));
+function signUp() {
+  const name = $('username').value.replace(/[<>&"']/g, '').trim();
+  if (name.length < 2) return $('nameerror').textContent = 'Use at least 2 characters.';
+  profiles[0].name = name;
+  save();
+  $('signup').hidden = true;
+  $('choose').hidden = false;
+  showStats();
+}
+$('join').onclick = signUp;
+$('username').onkeydown = e => { if (e.key === 'Enter') signUp(); };
+/* ---------- Puzzles: Blue has no blocks, you must trap it in n moves ---------- */
+let special = null;
+const trapped = s => !movesFor(s, s.turn).length;
+const forced = (s, n) => actions(s).some(a => { const t = apply(s, a); return trapped(t) || n > 1 && keeps(t, n - 1); });
+const keeps = (t, n) => movesFor(t, 1).every(to => { const u = apply(t, {type: 'move', to}); return !trapped(u) && forced(u, n); });
+
+function makePuzzle(day, n) {
+  let seed = day * 7 + n;
+  const random = max => { seed = (seed * 48271) % 2147483647; return seed % max; };
+  for (let k = 0; k < 40; k++) random(2);
+  for (;;) {
+    const s = {pos: [random(49), random(49)], walls: Array(49).fill(false), left: [n, 0], cool: [false, false], turn: 0};
+    for (let k = 10 + random(12); k > 0; k--) {
+      const i = random(49);
+      if (!s.pos.includes(i)) s.walls[i] = true;
+    }
+    const area = distances(s, 1).filter(d => d < 99).length - 1;
+    if (s.pos[0] === s.pos[1] || area < Math.min(n, 2) || area > 2 * n + 1 || trapped(s)) continue;
+    if (!forced(s, n) || n > 1 && forced(s, n - 1)) continue;
+    const ways = n > 1 ? winning(s, n).length : 1;
+    if (n === 1 || ways >= 2 && ways <= actions(s).length / 3) return s;
+  }
+}
+const winning = (s, n) => actions(s).filter(a => { const t = apply(s, a); return trapped(t) || n > 1 && keeps(t, n - 1); });
+const goal = left => `Trap Blue: ${left} move${left > 1 ? 's' : ''} left. Click a square to place a block; arrow keys move.`;
+function puzzleHint() {
+  if (special?.type !== 'puzzle' || special.failed || winner !== null || aiTurn()) return;
+  const [a] = winning(state, special.n - special.used);
+  setMode(a.type);
+  $('tiles').children[a.to].classList.add('hint');
+  $('msg').textContent = `${a.type === 'block' ? 'Place a block on' : 'Move to'} the flashing square.`;
+}
+/* ---------- Beginner tutorial: three hands-on steps ---------- */
+const LESSONS = [
+  {type: 'move', title: 'Move your circle', text: 'You are Red. Step up, down, left or right: click a glowing square or use the arrow keys.'},
+  {type: 'block', title: 'Place a block', text: 'Press Place Block, then pick any empty square. Blocks stay for the whole game.'},
+  {type: 'move', title: 'Now you must move', text: 'You can’t block twice in a row. After a block, your next turn is always a move.'},
+  {type: 'block', to: 47, title: 'Box Blue in', text: 'Blue has one way out. Press Place Block and fill the flashing square.'}
+];
+// Draws the instruction card and points at what to press next.
+function showLesson() {
+  const active = special?.type === 'tutorial';
+  document.body.classList.toggle('tutorial', active);
+  $('tcard').hidden = !active;
+  $('block').classList.remove('nudge');
+  if (!active) return;
+  const done = special.step === LESSONS.length, i = special.busy && !done ? special.step - 1 : special.step;
+  $('tstep').textContent = done ? 'Complete' : `Step ${i + 1} of ${LESSONS.length}`;
+  $('ttitle').textContent = done ? 'You’re ready!' : LESSONS[i].title;
+  $('ttext').textContent = done ? 'Trap your rival to win. You also lose if your 5-minute clock runs out.' : LESSONS[i].text;
+  $('tfeed').textContent = special.msg;
+  $('tdone').textContent = done ? 'Start playing' : 'Skip tutorial';
+  [...$('tdots').children].forEach((dot, k) => dot.className = k < special.step ? 'done' : k === special.step ? 'now' : '');
+  if (!done && !special.busy && LESSONS[i].type === 'block' && mode !== 'block') $('block').classList.add('nudge');
+}
+function startTutorial() {
+  launch(initialState(), {type: 'tutorial', step: 0, msg: ''});
+}
+function tutorialMove(a) {
+  const lesson = LESSONS[special.step];
+  if (!lesson || special.busy) return;
+  if (a.type === 'block' && state.cool[0]) {
+    special.msg = 'You just blocked, so move first.';
+    return render();
+  }
+  if (!actions(state).some(x => x.type === a.type && x.to === a.to)) return;
+  if (a.type !== lesson.type || lesson.to !== undefined && a.to !== lesson.to) {
+    special.msg = lesson.type === 'block' ? 'Press Place Block first, then pick the square.' : 'This step is a move.';
+    return render();
+  }
+  const from = state.pos[0];
+  state = apply(state, a);
+  state.turn = 0;
+  mode = 'move';
+  special.step++;
+  special.busy = true;
+  const done = special.step === LESSONS.length;
+  special.msg = done ? 'Blue is trapped. Taking you home…' : '✓ Nice!';
+  render(a.type === 'block' ? a.to : -1);
+  effects({...a, from}, 0);
+  if (done) {
+    star(a.to);
+    timer = setTimeout(showMenu, 4500);
+    return;
+  }
+  const lessonSet = special;
+  timer = setTimeout(() => {
+    // The last step starts with Blue cornered.
+    if (lessonSet.step === 3) state = {...initialState(), pos: [31, 48], cool: [false, false], walls: initialState().walls.map((w, i) => i === 41)};
+    lessonSet.busy = false;
+    lessonSet.msg = '';
+    render();
+  }, 900);
+}
+
+const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+
+function launch(position, info) {
+  setOpponent(true);
+  special = info;
+  botSide = 1 - position.turn;
+  if (info.type === 'puzzle') botSide = 1;
+  state = JSON.parse(JSON.stringify(position));
+  if (info.type === 'puzzle') mode = 'block';
+  render();
+  coachSay('hello');
+}
+function startPuzzle(n, day = today()) {
+  const start = makePuzzle(day, n);
+  launch(start, {type: 'puzzle', n, day, start, used: 0, msg: goal(n)});
+}
+function showPuzzles() {
+  $('puzzles').replaceChildren(...[1, 2, 3].map(n => {
+    const button = document.createElement('button');
+    button.className = 'big alt';
+    button.textContent = `${club.solved?.[`${today()}-${n}`] ? '✓ ' : ''}Trap in ${n}`;
+    button.onclick = () => startPuzzle(n);
+    return button;
+  }));
+}
+
+/* ---------- Cosmetics ---------- */
+const LOOKS = {
+  trail: ['Trails', {plain: ['Team color', 0], gold: ['Gold dust', 80, '#ffd84d'], mint: ['Mint', 80, '#5eead4']}],
+  core: ['Piece cores', {orb: ['Orb', 0, 'radial-gradient(circle at 35% 30%,#fff9,var(--c) 45%)'], ring: ['Ring', 120, 'radial-gradient(circle,#0000 35%,var(--c) 40%)'], target: ['Target', 150, 'repeating-radial-gradient(circle,#fff 0 3px,var(--c) 3px 8px)']}],
+  wall: ['Walls', {stone: ['Stone', 0, 'linear-gradient(145deg,#4a5061,#090b10 45%)'], brick: ['Brick', 100, 'repeating-linear-gradient(0deg,#9a4635 0 9px,#d9b8a0 9px 11px)'], crystal: ['Crystal', 200, 'linear-gradient(135deg,#e0fbff,#38bdf8 45%,#1e3a8a)']}],
+  burst: ['Victory bursts', {classic: ['Classic', 0, ['#ffd84d', '#ffffff']], rainbow: ['Rainbow', 150, ['#ff4d6a', '#ffd84d', '#5eead4', '#8b5cf6']], frost: ['Frost', 100, ['#e0fbff', '#38bdf8']]}],
+  quips: ['Coach quips', {plain: ['Original', 0], pirate: ['Pirate', 120, {great: 'Arr, a fine move!', fine: 'Steady as she goes.', bad: 'Ye be drifting toward rocks!'}], sports: ['Sports fan', 120, {great: 'WHAT A PLAY!', fine: 'Solid. Keep the pressure on.', bad: 'Ooh, turnover!'}]}]
+};
+let trying = {};
+const lookId = kind => trying[kind] || club.look?.[kind] || Object.keys(LOOKS[kind][1])[0];
+const look = kind => LOOKS[kind][1][lookId(kind)][2];
+function applyLook() {
+  const root = document.documentElement.style;
+  root.setProperty('--wall', look('wall'));
+  document.body.dataset.core = lookId('core');
+}
+function equip(kind, id) {
+  club.look = {...club.look, [kind]: id};
+  save();
+  applyLook();
+}
+
+function showShop() {
+  const me = profiles[0];
+  $('buyer').textContent = `You have ${me.coins} coins. Preview shows an item on the board below.`;
+  const tile = (title, price, owned, on, use, preview) => {
+    const box = document.createElement('div');
+    box.className = 'item';
+    box.innerHTML = `<b>${title}</b><button>${on ? 'Equipped' : owned ? 'Equip' : price + ' coins'}</button><button>Preview</button>`;
+    const [buy, look_] = box.querySelectorAll('button');
+    buy.disabled = on || !owned && me.coins < price;
+    buy.onclick = () => use(owned);
+    look_.onclick = preview;
+    return box;
+  };
+  const pay = (key, price, owned) => { if (!owned) { me.coins -= price; me.owned.push(key); } };
+  const group = (title, tiles) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'panel';
+    wrap.innerHTML = `<h3>${title}</h3><div class="cards"></div>`;
+    wrap.lastChild.append(...tiles);
+    return wrap;
+  };
+  $('shop').replaceChildren(
+    group('Boards', Object.entries(THEMES).map(([id, [name, price, light]]) => tile(name, price, !price || me.owned.includes(id), club.theme === id,
+      owned => { pay(id, price, owned); club.theme = id; save(); applyTheme(); showShop(); },
+      () => {
+        const root = document.documentElement.style;
+        root.setProperty('--t1', light);
+        root.setProperty('--t2', THEMES[id][3]);
+      }))),
+    ...Object.entries(LOOKS).filter(([kind]) => COACHES_ON || kind !== 'quips').map(([kind, [title, items]]) => group(title, Object.entries(items).map(([id, [name, price]]) => {
+      const key = `${kind}-${id}`, owned = !price || me.owned.includes(key);
+      return tile(name, price, owned, (club.look?.[kind] || Object.keys(items)[0]) === id,
+        had => { pay(key, price, had); trying = {}; applyTheme(); equip(kind, id); showShop(); },
+        () => {
+          trying[kind] = id;
+          applyLook();
+          if (kind === 'quips') $('buyer').textContent = `Sample: “${items[id][2]?.great || 'Your coach’s own lines.'}”`;
+          const [x, y] = [$('sample').getBoundingClientRect().x + 90, $('sample').getBoundingClientRect().y + 30];
+          if (kind === 'trail') burst(x, y, look('trail') || COLORS[0], 30, 4);
+          if (kind === 'burst') look('burst').forEach(c => burst(x, y, c, 25, 6));
+        });
+    }))));
+}
+function randomize() {
+  trying = {};
+  const boards = Object.keys(THEMES).filter(id => !THEMES[id][1] || profiles[0].owned.includes(id));
+  club.theme = boards[Math.floor(Math.random() * boards.length)];
+  applyTheme();
+  for (const [kind, [, items]] of Object.entries(LOOKS)) {
+    const owned = Object.keys(items).filter(id => !items[id][1] || profiles[0].owned.includes(`${kind}-${id}`));
+    equip(kind, owned[Math.floor(Math.random() * owned.length)]);
+  }
+  showShop();
+}
+
+/* ---------- Review extras and share codes ---------- */
+const positionAt = (moves, n) => moves.slice(0, n).reduce((s, c) => apply(s, {type: c >= 100 ? 'block' : 'move', to: c % 100}), initialState());
+
+function showTurningPoint() {
+  const worst = grades.reduce((w, g, k) => g && (w < 0 || g.loss > grades[w].loss) ? k : w, -1);
+  $('graph').replaceChildren(...grades.flatMap((g, k) => {
+    if (!g) return [];
+    const bar = document.createElement('button');
+    bar.style.height = `${4 + Math.min(g.loss, 120) / 3}px`;
+    bar.className = g.loss > 30 ? 'bad' : '';
+    bar.title = `Move ${k + 1}: ${g.label}`;
+    bar.setAttribute('aria-label', bar.title);
+    bar.onclick = () => { stopAuto(); seek(k + 1); };
+    return [bar];
+  }));
+  $('worst').hidden = worst < 0 || grades[worst].loss <= 30;
+  $('worst').textContent = `Turning point: move ${worst + 1}. Jump to it`;
+  $('worst').onclick = () => { stopAuto(); seek(worst + 1); };
+}
+// Rewinds to just before the selected move and lets you replay it against the bot.
+function retry() {
+  let k = Math.max(0, ply - 1);
+  if (k % 2 !== replay.side) k = Math.max(replay.side, k - 1);
+  if (k >= replay.moves.length) return;
+  stopAuto();
+  launch(positionAt(replay.moves, k), {type: 'practice', msg: `Retrying from move ${k + 1}. No rewards in practice.`});
+}
+
+const shareCode = m => `BX1.${m.side}${m.won ? 1 : 0}.${m.moves.map(c => c.toString(36).padStart(2, '0')).join('')}`;
+function importCode() {
+  const found = $('code').value.match(/BX1\.([01])([01])\.((?:[0-9a-z]{2}){1,500})(?![0-9a-z])/);
+  let s = initialState();
+  const moves = found ? found[3].match(/../g).map(t => parseInt(t, 36)) : [];
+  const legal = moves.length && moves.every(c => {
+    const a = actions(s).find(x => x.to === c % 100 && x.type === (c >= 100 ? 'block' : 'move') && (c < 200));
+    if (a) s = apply(s, a);
+    return a;
+  });
+  if (!legal) return $('codeerror').textContent = 'That code isn’t a valid match.';
+  $('codeerror').textContent = '';
+  const side = Number(found[1]);
+  openReplay({side, won: found[2] === '1', moves, opp: NAMES[1 - side], shared: true, at: Date.now()});
+}
+
+$('import').onclick = importCode;
+$('vscoach').onclick = () => startVersus(club.coach);
+$('newbie').onclick = () => { $('choose').hidden = true; startTutorial(); };
+$('pro').onclick = () => { $('choose').hidden = true; showMenu(); };
+$('tdone').onclick = showMenu;
+$('replaytut').onclick = startTutorial;
+$('phint').onclick = puzzleHint;
+$('random').onclick = randomize;
+$('retry').onclick = retry;
+$('export').onclick = () => {
+  $('shared').hidden = false;
+  $('shared').value = shareCode(replay);
+  $('shared').select();
+  $('export').textContent = document.execCommand('copy') ? 'Copied!' : 'Select and copy';
+};
+applyTheme();
+applyLook();
+showMenu();
+if (!profiles[0].name) { $('signup').hidden = false; $('username').focus(); }
+</script>
+</body>
+</html>
